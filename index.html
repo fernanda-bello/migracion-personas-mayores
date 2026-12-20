@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Migración interna de las personas mayores en Chile</title>
+<meta name="description" content="Visualización interactiva del lugar de nacimiento y los cambios de región de las personas de 60 años o más en Chile, por región y sexo, con datos del Censo de Población y Vivienda 2024 del INE. Elaborada por Fernanda Bello.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10131c);--card:light-dark(#f2f3f8,#1b2030);--ink:light-dark(#1d2233,#e8eaf2);--mute:light-dark(#5d6378,#a3a9bd);--blue:light-dark(#0b3aa4,#8fb0ff);--orange:light-dark(#f04e12,#ff7a45);--line:light-dark(#d9dce6,#2c3346);--h:light-dark(#2d5fd8,#7ea2ff);--m:light-dark(#f27a3f,#ff9a6a)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Montserrat,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:24px max(4vw,16px) 48px}
+h1,h2{line-height:1.1;text-wrap:balance;margin:0}
+.box{background:var(--card);border-radius:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+/* Encabezado y aviso */
+.logo-top{display:block;height:80px;width:auto;margin:0 0 18px}
+.top h1{font-size:clamp(26px,3.4vw,36px);color:var(--ink);font-weight:800}
+.top p{color:var(--mute);margin:6px 0 18px}
+.aviso{border-left:4px solid var(--orange);border-radius:0 12px 12px 0;padding:14px 18px;margin-bottom:22px}
+#carga{color:var(--orange);font-weight:700;margin:-8px 0 18px}
+.aviso b{font-weight:700}.aviso .n{color:var(--orange);font-weight:800}
+
+/* Filtros */
+.filtros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding:16px 18px}
+.filtros label{display:block;font-size:14px;color:var(--mute);margin-bottom:6px}
+select{width:100%;font:500 16px Montserrat,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:9px 12px;min-height:44px}
+select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:800px){.filtros{grid-template-columns:minmax(0,1fr)}}
+
+/* Tarjetas */
+.titulo{font-size:clamp(26px,3.6vw,40px);color:var(--blue);font-weight:800;margin:30px 0 18px}
+.tarjetas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.t{padding:20px 22px}
+.t h3{margin:0;font-size:14px;font-weight:600;color:var(--mute);letter-spacing:.02em}
+.t .v{font-weight:800;font-size:clamp(26px,2.6vw,34px);color:var(--blue);margin:8px 0 6px;white-space:nowrap;font-variant-numeric:tabular-nums}
+.t .v.alerta{color:var(--orange)}
+.t p{margin:0;font-size:14px;color:var(--mute)}
+@media(max-width:900px){.tarjetas{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:420px){.tarjetas{grid-template-columns:minmax(0,1fr)}}
+
+/* Mapa y gráficos */
+.graficos{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;margin-top:22px}
+.panel{padding:18px 18px 14px}
+.panel h3{margin:0 0 4px;font-size:18px;font-weight:700}
+.panel .sub{margin:0 0 12px;font-size:14px;color:var(--mute)}
+.panel-mapa{display:flex;flex-direction:column}
+.volver{align-self:flex-start;font:700 15px Montserrat,system-ui,sans-serif;color:var(--blue);background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:0 14px;min-height:44px;margin-bottom:10px;cursor:pointer}
+.volver[hidden]{display:none}
+#mapa{height:680px;flex:none;border-radius:12px;background:var(--bg)}
+.leaflet-container{font-family:Montserrat,system-ui,sans-serif;background:var(--bg)}
+.ley{color:var(--ink);font-size:13px;line-height:20px;margin-top:10px;display:flex;flex-wrap:wrap;gap:4px 14px}
+.ley b{flex-basis:100%}
+.ley i{display:inline-block;width:14px;height:14px;margin-right:6px;vertical-align:-2px;border-radius:3px}
+@media(max-width:900px){.graficos{grid-template-columns:minmax(0,1fr)}}
+
+/* Barras (hechas con HTML para que se adapten a cualquier pantalla) */
+.barras{display:grid;gap:7px}
+.fila{display:grid;grid-template-columns:minmax(0,14.5em) minmax(0,1fr) 4.2em;align-items:center;gap:10px;font-size:14px}
+.fila .nom{color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fila .pista{display:block;height:16px;background:var(--bg);border-radius:4px;overflow:hidden}
+.fila .bar{display:block;height:100%;border-radius:4px;background:var(--blue)}
+.fila .val{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+.fila.resalta .nom{font-weight:800}
+.saldo .fila{cursor:pointer;grid-template-columns:minmax(0,9.5em) minmax(0,1fr) 5em}
+.saldo .pista{position:relative;background:none}
+.saldo .pista::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--line)}
+.saldo .bar{position:absolute;top:0}
+.saldo .fila.resalta{outline:2px solid var(--orange);outline-offset:2px;border-radius:6px}
+.nota{font-size:13px;color:var(--mute);margin:10px 0 0}
+
+/* Pie */
+.pie{margin-top:26px;font-size:14px;color:var(--mute)}
+.pie a{color:var(--blue)}
+.defs{border-top:1px solid var(--line);padding-top:14px}
+.defs summary{cursor:pointer;color:var(--blue);font-weight:700;font-size:15px;min-height:44px;display:flex;align-items:center;list-style:none}
+.defs summary::-webkit-details-marker{display:none}
+.defs summary::before{content:"▸";margin-right:8px}.defs[open] summary::before{content:"▾"}
+.defs summary:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.defs dl{margin:6px 0 0}
+.defs dt{font-weight:700;color:var(--ink);margin-top:14px}
+.defs dd{margin:2px 0 0;max-width:110ch}
+.refs p{margin:4px 0 8px;padding-left:2em;text-indent:-2em;overflow-wrap:anywhere}
+.autoria{margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);display:flex;align-items:center;gap:16px}
+.autoria img{height:56px;width:auto;flex:none}
+.autoria p{margin:0;flex:1;font-weight:600;color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="top">
+  <img class="logo-top" src="imagenes/logo-cipem.png" alt="CIPEM: Conocimiento e Investigación en Personas Mayores, Los Héroes y Universidad del Desarrollo" width="700" height="283">
+  <h1>Migración interna de las personas mayores en Chile</h1>
+  <p>Dónde nacieron, dónde vivían en 2019 y dónde viven hoy las personas de 60 años o más. Censo de Población y Vivienda 2024 del INE, por región y sexo.</p>
+</header>
+<div class="aviso box" id="aviso">
+  <b>El lugar de nacimiento corresponde a la comuna o el país donde vivía la madre cuando la persona nació,</b> según la pregunta del censo. Los cambios de región comparan el lugar donde la persona vivía en abril de 2019 con el lugar donde vive hoy.
+  <span id="hallazgo"></span>
+</div>
+<p id="carga" role="status">Cargando datos…</p>
+
+<section class="filtros box" aria-label="Filtros">
+  <div><label for="f-region">Región</label><select id="f-region"></select></div>
+  <div><label for="f-sexo">Sexo</label><select id="f-sexo"><option value="T">Ambos sexos</option><option value="H">Hombres</option><option value="M">Mujeres</option></select></div>
+  <div><label for="f-ind">Indicador del mapa</label><select id="f-ind">
+    <option value="otra">Nacidas en otra región (%)</option>
+    <option value="misma">Viven en la comuna donde nacieron (%)</option>
+    <option value="ext">Nacidas en el extranjero (%)</option>
+    <option value="llegan">Llegaron desde otra región entre 2019 y 2024 (%)</option>
+    <option value="saldo">Ganancia o pérdida por cambios de región, 2019-2024 (por cada 100)</option>
+  </select></div>
+</section>
+
+<h2 class="titulo" id="titulo">Todo Chile</h2>
+<section class="tarjetas" id="tarjetas" aria-live="polite"></section>
+
+<section class="graficos">
+  <div class="panel box panel-mapa">
+    <h3 id="mapa-tit">Mapa por región</h3>
+    <p class="sub">Haz clic en una región para acercarte a ella y ver sus datos.</p>
+    <button class="volver" id="volver" type="button" hidden>← Ver todo Chile</button>
+    <div id="mapa" role="img" aria-label="Mapa de las regiones de Chile"></div>
+    <div class="ley" id="leyenda"></div>
+  </div>
+  <div style="display:grid;gap:16px;align-content:start">
+    <div class="panel box">
+      <h3>¿Dónde nacieron?</h3>
+      <p class="sub" id="nac-sub">Porcentaje de las personas de 60 años o más según su lugar de nacimiento.</p>
+      <div class="barras" id="nacimiento"></div>
+    </div>
+    <div class="panel box">
+      <h3 id="vienen-tit">¿De dónde vienen?</h3>
+      <p class="sub" id="vienen-sub"></p>
+      <div class="barras" id="vienen"></div>
+    </div>
+    <div class="panel box">
+      <h3>Cambios de región entre 2019 y 2024</h3>
+      <p class="sub" id="saldo-sub">Personas mayores que llegaron desde otra región menos las que se fueron a otra región. Haz clic en una región para elegirla.</p>
+      <div class="barras saldo" id="saldo"></div>
+      <p class="nota" id="saldo-nota"></p>
+    </div>
+  </div>
+</section>
+
+<footer class="pie">
+  <details class="defs">
+    <summary>Definiciones y alcance de los datos</summary>
+    <dl>
+      <dt>Elaboración</dt>
+      <dd>Página diseñada y programada por Fernanda Bello. Procesamiento de datos en R (paquetes arrow y dplyr); página web en HTML, CSS y JavaScript con la librería Leaflet 1.9.4. Mapa de regiones elaborado con el paquete chilemapas.</dd>
+
+      <dt>Fuente de los datos</dt>
+      <dd>Instituto Nacional de Estadísticas (INE), base de microdatos de personas del Censo de Población y Vivienda 2024. Las cifras se validaron contra los conteos del manual de uso de microdatos y contra el informe de migración interna del INE.</dd>
+
+      <dt>Personas mayores</dt>
+      <dd>Personas de 60 años o más censadas en 2024 (3.665.028 personas). Se usa la edad en tramos de cinco años, porque en las comunas con menos de 6.000 habitantes el INE no publica la edad exacta.</dd>
+
+      <dt>Lugar de nacimiento</dt>
+      <dd>Comuna o país donde vivía la madre cuando la persona nació (pregunta 25 del censo). La región de nacimiento se obtiene de esa comuna, según la división territorial actual.</dd>
+
+      <dt>Otra comuna, región desconocida</dt>
+      <dd>Personas que nacieron en otra comuna y viven en comunas con menos de 6.000 habitantes. En esas comunas el INE no publica la comuna de nacimiento para proteger la privacidad, por lo que no se puede saber de qué región provienen.</dd>
+
+      <dt>Cambios de región entre 2019 y 2024</dt>
+      <dd>Se compara la región donde la persona vivía en abril de 2019 (pregunta 24 del censo) con la región donde vive hoy. Solo se considera a quienes vivían en Chile en 2019 y declararon dónde vivían, igual que en el informe del INE. La ganancia o pérdida por cada 100 compara las personas que llegaron menos las que se fueron con el total de personas mayores que vive hoy en la región. Con el grupo de 65 años o más, estas cifras coinciden con las del informe del INE.</dd>
+
+      <dt>Referencias</dt>
+      <dd class="refs">
+        <p>Instituto Nacional de Estadísticas. (2025). <i>Base de microdatos Censo de Población y Vivienda 2024</i> [Base de datos]. <a href="https://censo2024.ine.gob.cl/resultados/">https://censo2024.ine.gob.cl/resultados/</a></p>
+        <p>Instituto Nacional de Estadísticas. (2025). <i>Manual de uso de microdatos Censo de Población y Vivienda 2024</i>. <a href="https://censo2024.ine.gob.cl/resultados/">https://censo2024.ine.gob.cl/resultados/</a></p>
+        <p>Instituto Nacional de Estadísticas. (2026). <i>Migración interna en Chile, Censo de Población y Vivienda 2024</i>.</p>
+      </dd>
+    </dl>
+  </details>
+  <div class="autoria">
+    <img src="imagenes/logo-cipem.png" alt="CIPEM" width="700" height="283">
+    <p>Página elaborada por Fernanda Bello · Datos: INE, Censo 2024.</p>
+  </div>
+</footer>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
+<script>
+{
+// ---------------------------------------------------------------------------
+// 0. CONFIGURACIÓN
+// ---------------------------------------------------------------------------
+const REGIONES = [["15","Arica y Parinacota"],["01","Tarapacá"],["02","Antofagasta"],["03","Atacama"],["04","Coquimbo"],["05","Valparaíso"],["13","Metropolitana"],["06","O'Higgins"],["07","Maule"],["16","Ñuble"],["08","Biobío"],["09","La Araucanía"],["14","Los Ríos"],["10","Los Lagos"],["11","Aysén"],["12","Magallanes"]];
+const NOMBRE = Object.fromEntries([["00","Todo Chile"], ...REGIONES]);
+// Categorías de origen (mismos códigos que el script limpieza_censo2024.R)
+const ORIGEN = [[1,"Misma comuna"],[2,"Otra comuna de la región"],[3,"Otra región"],[4,"Otro país"],[5,"Otra comuna, región desconocida"],[-99,"Sin información"]];
+
+// Estado de la página: lo que eligió la persona
+const st = { region: "00", sexo: "T", ind: "otra" };
+
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString("es-CL");
+const pct = (n, d = 1) => n.toLocaleString("es-CL", { minimumFractionDigits: d, maximumFractionDigits: d });
+const signo = (n, d = 1) => (n > 0 ? "+" : n < 0 ? "−" : "") + pct(Math.abs(n), d);
+const signoN = n => (n > 0 ? "+" : n < 0 ? "−" : "") + fmt(Math.abs(n));
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+$("f-region").innerHTML = [["00","Todo Chile"], ...REGIONES].map(([c, n]) => `<option value="${c}">${n}</option>`).join("");
+
+// ---------------------------------------------------------------------------
+// 1. DATOS
+// ---------------------------------------------------------------------------
+// Cada archivo se lee como una lista de filas. Las primeras "textos" columnas son
+// códigos de región ("01" a "16") y se guardan como texto; las demás, como números.
+function leerCSV(texto, textos) {
+  return texto.trim().split("\n").slice(1).map(linea => {
+    const c = linea.replace(/"/g, "").replace("\r", "").split(",");
+    return c.map((v, i) => i < textos ? v.trim() : Number(v));
+  });
+}
+let ORI = [], NAC = [], F19 = [];   // origen_region, flujos_nacimiento, flujos_2019
+
+// ¿La fila corresponde al sexo elegido? (1 = hombre, 2 = mujer)
+const okSexo = s => st.sexo === "T" || (st.sexo === "H" && s === 1) || (st.sexo === "M" && s === 2);
+
+// Personas mayores de un territorio según su origen: { 1: n, 2: n, ..., total: n }
+function origen(cod, sexo = st.sexo) {
+  const r = { total: 0 }; ORIGEN.forEach(([k]) => r[k] = 0);
+  for (const [reg, s, o, n] of ORI) {
+    if (cod !== "00" && reg !== cod) continue;
+    if (sexo !== "T" && s !== (sexo === "H" ? 1 : 2)) continue;
+    r[Number(o)] += n; r.total += n;
+  }
+  return r;
+}
+
+// Cambios de región 2019-2024 de un territorio
+function cambios(cod) {
+  let base = 0, llegan = 0, salen = 0, cambiaron = 0;
+  const desde = {}, hacia = {};
+  for (const [r19, res, s, n] of F19) {
+    if (!okSexo(s)) continue;
+    if (cod === "00") { base += n; if (r19 !== res) cambiaron += n; continue; }
+    if (res === cod) { base += n; if (r19 !== cod) { llegan += n; desde[r19] = (desde[r19] || 0) + n; } }
+    if (r19 === cod && res !== cod) { salen += n; hacia[res] = (hacia[res] || 0) + n; }
+  }
+  return { base, llegan, salen, saldo: llegan - salen, cambiaron, desde, hacia };
+}
+
+// Indicadores para el mapa y las tarjetas
+function indicadores(cod) {
+  const o = origen(cod), c = cambios(cod);
+  return {
+    total: o.total, o, c,
+    otra: o[3] / o.total * 100, misma: o[1] / o.total * 100, ext: o[4] / o.total * 100,
+    llegan: c.llegan / c.base * 100, saldo: c.saldo / c.base * 100
+  };
+}
+const mayor = (obj) => Object.entries(obj).sort((a, b) => b[1] - a[1])[0] || ["", 0];
+
+// ---------------------------------------------------------------------------
+// 2. TARJETAS Y TEXTOS
+// ---------------------------------------------------------------------------
+function textoSeleccion() {
+  const sx = { T: "Ambos sexos", H: "Hombres", M: "Mujeres" }[st.sexo];
+  return `${NOMBRE[st.region]} · ${sx} · 60 años o más`;
+}
+function tarjetas() {
+  const c = st.region, I = indicadores(c), o = I.o;
+  const mujeres = origen(c, "M").total / origen(c, "T").total * 100;
+  let migr;
+  if (c === "00") {
+    // Para todo Chile: región que más ganó y que más perdió
+    const saldos = REGIONES.map(([r]) => [r, cambios(r).saldo]).sort((a, b) => b[1] - a[1]);
+    const g = saldos[0], p = saldos[saldos.length - 1];
+    migr = [
+      ["Cambiaron de región, 2019-2024", fmt(I.c.cambiaron), `${pct(I.c.cambiaron / I.c.base * 100)}% de quienes vivían en Chile en 2019`],
+      ["Región que más ganó", signoN(g[1]), `${NOMBRE[g[0]]}: llegaron más de las que se fueron`],
+      ["Región que más perdió", signoN(p[1]), `${NOMBRE[p[0]]}: se fueron más de las que llegaron`, true]
+    ];
+  } else {
+    migr = [
+      ["Llegaron desde otra región, 2019-2024", fmt(I.c.llegan), `${pct(I.llegan)}% de las personas mayores de la región`],
+      ["Se fueron a otra región, 2019-2024", fmt(I.c.salen), `Vivían en la región en 2019 y hoy viven en otra`],
+      ["Ganancia o pérdida, 2019-2024", signoN(I.c.saldo), `${signo(I.saldo)} por cada 100 personas mayores`, I.c.saldo < 0]
+    ];
+  }
+  const T = [
+    ["Personas de 60 años o más", fmt(I.total), `Censadas en 2024`],
+    ["Viven en la comuna donde nacieron", pct(I.misma) + "%", `${fmt(o[1])} personas`],
+    ["Nacieron en otra región", pct(I.otra) + "%", `${fmt(o[3])} personas`],
+    ["Nacieron en el extranjero", pct(I.ext) + "%", `${fmt(o[4])} personas`],
+    ...migr,
+    ["Mujeres", pct(mujeres) + "%", "De las personas de 60 años o más"]
+  ];
+  $("tarjetas").innerHTML = T.map(([t, v, p, al]) =>
+    `<article class="t box"><h3>${t}</h3><div class="v${al ? " alerta" : ""}">${v}</div><p>${p}</p></article>`).join("");
+  $("titulo").textContent = textoSeleccion();
+
+  // Hallazgo calculado de los datos: región con más personas mayores nacidas en otra región
+  const top = REGIONES.map(([r]) => [r, indicadores(r).otra]).sort((a, b) => b[1] - a[1])[0];
+  $("hallazgo").innerHTML = ` Entre todas las regiones, la que tiene más personas mayores nacidas en otra región es <span class="n">${NOMBRE[top[0]]}</span>, con un <span class="n">${pct(top[1])}%</span>.`;
+}
+
+// ---------------------------------------------------------------------------
+// 3. MAPA
+// ---------------------------------------------------------------------------
+const mapa = L.map("mapa", {
+  zoomControl: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false,
+  boxZoom: false, keyboard: false, dragging: false, zoomSnap: 0, attributionControl: true
+}).setView([-38, -71], 4);
+const CHILE = [[-56, -76], [-17.5, -66]];
+const LIMITES = {};
+const SIN_ANIMACION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// Límites de una región usando solo su parte continental (sin Isla de Pascua ni Juan Fernández)
+function limitesContinentales(geometria) {
+  const puntos = [];
+  const recorrer = c => typeof c[0] === "number" ? (c[0] > -76 && puntos.push([c[1], c[0]])) : c.forEach(recorrer);
+  recorrer(geometria.coordinates);
+  return L.latLngBounds(puntos);
+}
+function encuadrar(animar = false) {
+  mapa.invalidateSize();
+  const zona = st.region === "00" ? CHILE : LIMITES[st.region];
+  mapa.fitBounds(zona, { padding: [16, 16], maxZoom: 9, animate: animar && !SIN_ANIMACION });
+  $("volver").hidden = st.region === "00";
+}
+new ResizeObserver(() => encuadrar()).observe($("mapa"));
+mapa.attributionControl.setPrefix(false).addAttribution("Mapa: chilemapas / SUBDERE · Datos: INE, Censo 2024");
+
+let capa = null, cortes = [], colores = [];
+const AZUL = ["#dbe6fb","#adc6f3","#7ba2e8","#4a7bd8","#2153b9","#0b3aa4"];
+const DIVERG = ["#c2410c","#f97316","#fed7aa","#c7d7f6","#6a92e0","#0b3aa4"];
+const valorMapa = cod => indicadores(cod)[st.ind];
+const fmtInd = v => st.ind === "saldo" ? signo(v) + " por cada 100" : pct(v) + "%";
+
+// Cortes por cuantiles de las 16 regiones; para la ganancia o pérdida, cortes fijos en torno a cero
+function calcularCortes() {
+  if (st.ind === "saldo") { cortes = [-3, -1, 0, 1, 3]; colores = DIVERG; return; }
+  const vals = REGIONES.map(([c]) => valorMapa(c)).sort((a, b) => a - b);
+  cortes = [1, 2, 3, 4, 5].map(k => vals[Math.floor(vals.length * k / 6)]);
+  colores = AZUL;
+}
+const color = v => { for (let i = 0; i < cortes.length; i++) if (v < cortes[i]) return colores[i]; return colores[5]; };
+
+function estilo(f) {
+  const cod = f.properties.codigo_region, elegida = cod === st.region;
+  if (st.region !== "00" && !elegida) return { fillColor: css("--line"), fillOpacity: 0.7, color: "#ffffff", weight: 0.8 };
+  return { fillColor: color(valorMapa(cod)), fillOpacity: 0.95, color: elegida ? css("--orange") : "#ffffff", weight: elegida ? 3 : 0.8 };
+}
+function dibujarLeyenda() {
+  const f = v => st.ind === "saldo" ? signo(v, 0) : pct(v);
+  const et = colores.map((_, i) => i === 0 ? `Menos de ${f(cortes[0])}` : i === 5 ? `${f(cortes[4])} o más` : `${f(cortes[i - 1])} a ${f(cortes[i])}`);
+  $("leyenda").innerHTML = `<b>${$("f-ind").selectedOptions[0].text}</b>` +
+    et.map((t, i) => `<span><i style="background:${colores[i]}"></i>${t}</span>`).join("");
+  $("mapa-tit").textContent = $("f-ind").selectedOptions[0].text;
+}
+function actualizarMapa() {
+  if (!capa) return;
+  capa.setStyle(estilo);
+  capa.eachLayer(l => {
+    const cod = l.feature.properties.codigo_region;
+    l.setTooltipContent(`<b>${NOMBRE[cod]}</b><br>${fmtInd(valorMapa(cod))}`);
+    if (cod === st.region) l.bringToFront();
+  });
+  dibujarLeyenda();
+}
+
+// ---------------------------------------------------------------------------
+// 4. BARRAS
+// ---------------------------------------------------------------------------
+// Una fila de barra: nombre, largo (0 a 100) y valor escrito
+const fila = (nom, largo, val, extra = "", color = "var(--blue)") =>
+  `<div class="fila${extra}"><span class="nom" title="${nom}">${nom}</span><span class="pista"><span class="bar" style="width:${largo}%;background:${color}"></span></span><span class="val">${val}</span></div>`;
+
+// ¿Dónde nacieron? (seis categorías)
+function barrasNacimiento() {
+  const o = origen(st.region);
+  const filas = ORIGEN.filter(([k]) => o[k] > 0).map(([k, nom]) => {
+    const p = o[k] / o.total * 100;
+    return fila(nom, p, pct(p) + "%", "", k === 3 ? "var(--orange)" : "var(--blue)");
+  });
+  $("nacimiento").innerHTML = filas.join("");
+  $("nac-sub").textContent = `${NOMBRE[st.region]}: porcentaje de las personas de 60 años o más según su lugar de nacimiento.`;
+}
+
+// ¿De dónde vienen? Región: regiones de nacimiento de quienes nacieron en otra región.
+// Todo Chile: regiones donde nacieron las personas mayores que hoy viven en otra región.
+function barrasVienen() {
+  const cuenta = {}; let tot = 0;
+  for (const [nac, res, s, n] of NAC) {
+    if (!okSexo(s) || nac === res) continue;
+    if (st.region === "00") { cuenta[nac] = (cuenta[nac] || 0) + n; tot += n; }
+    else if (res === st.region) { cuenta[nac] = (cuenta[nac] || 0) + n; tot += n; }
+  }
+  const lista = Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const mx = lista.length ? lista[0][1] / tot * 100 : 1;
+  $("vienen").innerHTML = lista.map(([r, n]) => fila(NOMBRE[r], n / tot * 100 / mx * 100, pct(n / tot * 100) + "%")).join("");
+  if (st.region === "00") {
+    $("vienen-tit").textContent = "¿De qué regiones salieron?";
+    $("vienen-sub").textContent = `Región de nacimiento de las ${fmt(tot)} personas mayores que hoy viven en una región distinta a la de su nacimiento (6 principales).`;
+  } else {
+    $("vienen-tit").textContent = "¿De dónde vienen?";
+    $("vienen-sub").textContent = `Región de nacimiento de las ${fmt(tot)} personas mayores de ${NOMBRE[st.region]} que nacieron en otra región (6 principales).`;
+  }
+}
+
+// Ganancia o pérdida por cambios de región 2019-2024, todas las regiones
+function barrasSaldo() {
+  const datos = REGIONES.map(([r]) => [r, cambios(r).saldo]);
+  const mx = Math.max(...datos.map(d => Math.abs(d[1])));
+  $("saldo").innerHTML = datos.map(([r, s]) => {
+    const largo = Math.abs(s) / mx * 50, izq = s < 0 ? 50 - largo : 50;
+    return `<div class="fila${r === st.region ? " resalta" : ""}" data-r="${r}" role="button" tabindex="0" aria-label="${NOMBRE[r]}: ${signoN(s)}">
+      <span class="nom">${NOMBRE[r]}</span>
+      <span class="pista"><span class="bar" style="left:${izq}%;width:${largo}%;background:${s < 0 ? "var(--orange)" : "var(--blue)"}"></span></span>
+      <span class="val">${signoN(s)}</span></div>`;
+  }).join("");
+  // Texto bajo el gráfico con los principales orígenes y destinos de la región elegida
+  if (st.region === "00") {
+    $("saldo-nota").textContent = "En azul, regiones que ganaron personas mayores; en naranjo, las que perdieron.";
+  } else {
+    const c = cambios(st.region), d = mayor(c.desde), h = mayor(c.hacia);
+    $("saldo-nota").textContent = `${NOMBRE[st.region]}: llegaron ${fmt(c.llegan)} personas mayores (la mayoría desde ${NOMBRE[d[0]]}) y se fueron ${fmt(c.salen)} (la mayoría hacia ${NOMBRE[h[0]]}).`;
+  }
+}
+$("saldo").addEventListener("click", e => { const f = e.target.closest(".fila"); if (f) cambiarRegion(st.region === f.dataset.r ? "00" : f.dataset.r); });
+$("saldo").addEventListener("keydown", e => { const f = e.target.closest(".fila"); if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); cambiarRegion(st.region === f.dataset.r ? "00" : f.dataset.r); } });
+
+// ---------------------------------------------------------------------------
+// 5. ACTUALIZAR TODO CUANDO CAMBIA ALGO
+// ---------------------------------------------------------------------------
+function todo(recalcular) {
+  if (!ORI.length) return;
+  if (recalcular) calcularCortes();
+  tarjetas(); actualizarMapa(); barrasNacimiento(); barrasVienen(); barrasSaldo();
+}
+function cambiarRegion(cod) {
+  st.region = cod; $("f-region").value = cod;
+  todo(false);
+  encuadrar(true);
+}
+$("f-region").addEventListener("change", e => cambiarRegion(e.target.value));
+$("volver").addEventListener("click", () => cambiarRegion("00"));
+$("f-sexo").addEventListener("change", e => { st.sexo = e.target.value; todo(true); });
+$("f-ind").addEventListener("change", e => { st.ind = e.target.value; todo(true); });
+
+// ---------------------------------------------------------------------------
+// 6. CARGAR LOS ARCHIVOS
+// ---------------------------------------------------------------------------
+Promise.all([
+  fetch("datos/regiones.geojson").then(r => r.json()),
+  fetch("datos/origen_region_2024.csv").then(r => r.text()),
+  fetch("datos/flujos_nacimiento_2024.csv").then(r => r.text()),
+  fetch("datos/flujos_2019_2024.csv").then(r => r.text())
+]).then(([geo, ori, nac, f19]) => {
+  ORI = leerCSV(ori, 1); NAC = leerCSV(nac, 2); F19 = leerCSV(f19, 2);
+  calcularCortes();
+  capa = L.geoJSON(geo, {
+    style: estilo,
+    onEachFeature: (f, l) => {
+      const cod = f.properties.codigo_region;
+      l.bindTooltip("", { sticky: true });
+      LIMITES[cod] = limitesContinentales(f.geometry);
+      l.on("click", () => cambiarRegion(st.region === cod ? "00" : cod));
+      l.on("mouseover", () => l.setStyle({ weight: 2.5, color: css("--ink") }));
+      l.on("mouseout", () => capa.resetStyle(l));
+    }
+  }).addTo(mapa);
+  encuadrar();
+  $("carga").remove();
+  todo(false);
+}).catch(() => { $("carga").textContent = "No se pudieron cargar los datos. Esta página necesita la carpeta datos/ junto a ella: ábrela desde GitHub Pages o desde la vista publicada, no como archivo suelto."; $("aviso").after($("carga")); });
+}
+</script>
+</body>
+</html>
