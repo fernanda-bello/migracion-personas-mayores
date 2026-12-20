@@ -72,6 +72,12 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-
 .saldo .bar{position:absolute;top:0}
 .saldo .fila.resalta{outline:2px solid var(--orange);outline-offset:2px;border-radius:6px}
 .nota{font-size:13px;color:var(--mute);margin:10px 0 0}
+.seccion{font-size:clamp(22px,2.8vw,30px);color:var(--blue);font-weight:800;margin:34px 0 6px}
+.seccion-sub{color:var(--mute);margin:0 0 16px;max-width:90ch}
+.trio{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:start}
+@media(max-width:1000px){.trio{grid-template-columns:minmax(0,1fr)}}
+.trio .fila{grid-template-columns:minmax(0,1fr) 4.2em;row-gap:2px}
+.trio .fila .nom{grid-column:1/-1;white-space:normal}
 
 /* Pie */
 .pie{margin-top:26px;font-size:14px;color:var(--mute)}
@@ -147,6 +153,27 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-
   </div>
 </section>
 
+<h2 class="seccion">¿A dónde se van y vuelven a su región?</h2>
+<p class="seccion-sub">Personas de 60 años o más que cambiaron de región entre 2019 y 2024, y dónde viven hoy las personas mayores nacidas en cada región. Elige una región en el mapa o en el filtro para ver su detalle.</p>
+<section class="trio">
+  <div class="panel box">
+    <h3 id="dest-tit">¿A dónde se fueron?</h3>
+    <p class="sub" id="dest-sub"></p>
+    <div class="barras" id="destinos"></div>
+  </div>
+  <div class="panel box">
+    <h3>¿Volvieron a su región de nacimiento?</h3>
+    <p class="sub" id="ret-sub"></p>
+    <div class="barras" id="retorno"></div>
+    <p class="nota" id="ret-nota"></p>
+  </div>
+  <div class="panel box">
+    <h3 id="viven-tit">¿Dónde viven hoy?</h3>
+    <p class="sub" id="viven-sub"></p>
+    <div class="barras" id="viven"></div>
+  </div>
+</section>
+
 <footer class="pie">
   <details class="defs">
     <summary>Definiciones y alcance de los datos</summary>
@@ -156,6 +183,9 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-
 
       <dt>Fuente de los datos</dt>
       <dd>Instituto Nacional de Estadísticas (INE), base de microdatos de personas del Censo de Población y Vivienda 2024. Las cifras se validaron contra los conteos del manual de uso de microdatos y contra el informe de migración interna del INE.</dd>
+
+      <dt>Migración interna</dt>
+      <dd>Según el INE, es el desplazamiento de personas dentro del país que implica cambiar su residencia habitual desde un lugar de origen a otro de destino. Los viajes por trabajo o estudio que no implican un cambio de residencia no se consideran migración (INE, 2026, p. 116). Esta página muestra dos miradas: la migración a lo largo de la vida, que compara la región de nacimiento con la región donde la persona vive hoy, y la migración reciente, que compara la región donde vivía en abril de 2019 con la región actual.</dd>
 
       <dt>Personas mayores</dt>
       <dd>Personas de 60 años o más censadas en 2024 (3.665.028 personas). Se usa la edad en tramos de cinco años, porque en las comunas con menos de 6.000 habitantes el INE no publica la edad exacta.</dd>
@@ -168,6 +198,9 @@ select:focus-visible,button:focus-visible{outline:2px solid var(--blue);outline-
 
       <dt>Cambios de región entre 2019 y 2024</dt>
       <dd>Se compara la región donde la persona vivía en abril de 2019 (pregunta 24 del censo) con la región donde vive hoy. Solo se considera a quienes vivían en Chile en 2019 y declararon dónde vivían, igual que en el informe del INE. La ganancia o pérdida por cada 100 compara las personas que llegaron menos las que se fueron con el total de personas mayores que vive hoy en la región. Con el grupo de 65 años o más, estas cifras coinciden con las del informe del INE.</dd>
+
+      <dt>Volver a la región de nacimiento</dt>
+      <dd>Personas que cambiaron de región entre 2019 y 2024 y que hoy viven en la región donde nacieron. El censo solo registra tres momentos (nacimiento, 2019 y 2024), por lo que no muestra toda la trayectoria de vida ni los traslados intermedios, y no permite saber cuántas personas volvieron a su región antes de 2019.</dd>
 
       <dt>Referencias</dt>
       <dd class="refs">
@@ -218,7 +251,7 @@ function leerCSV(texto, textos) {
     return c.map((v, i) => i < textos ? v.trim() : Number(v));
   });
 }
-let ORI = [], NAC = [], F19 = [];   // origen_region, flujos_nacimiento, flujos_2019
+let ORI = [], NAC = [], F19 = [], RET = [];   // origen_region, flujos_nacimiento, flujos_2019, retorno
 
 // ¿La fila corresponde al sexo elegido? (1 = hombre, 2 = mujer)
 const okSexo = s => st.sexo === "T" || (st.sexo === "H" && s === 1) || (st.sexo === "M" && s === 2);
@@ -429,12 +462,91 @@ $("saldo").addEventListener("click", e => { const f = e.target.closest(".fila");
 $("saldo").addEventListener("keydown", e => { const f = e.target.closest(".fila"); if (f && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); cambiarRegion(st.region === f.dataset.r ? "00" : f.dataset.r); } });
 
 // ---------------------------------------------------------------------------
-// 5. ACTUALIZAR TODO CUANDO CAMBIA ALGO
+// 5. ¿A DÓNDE SE VAN Y VUELVEN A SU REGIÓN?
+// ---------------------------------------------------------------------------
+const top = (cuenta, k = 6) => Object.entries(cuenta).sort((a, b) => b[1] - a[1]).slice(0, k);
+
+// ¿A dónde se fueron? Región: destino de quienes vivían en ella en 2019 y se fueron.
+// Todo Chile: los traslados entre regiones más frecuentes.
+function barrasDestinos() {
+  const cuenta = {}; let tot = 0;
+  for (const [r19, res, s, n] of F19) {
+    if (!okSexo(s) || r19 === res) continue;
+    if (st.region === "00") { const k = r19 + ">" + res; cuenta[k] = (cuenta[k] || 0) + n; tot += n; }
+    else if (r19 === st.region) { cuenta[res] = (cuenta[res] || 0) + n; tot += n; }
+  }
+  const lista = top(cuenta), mx = lista.length ? lista[0][1] : 1;
+  const nom = k => st.region === "00" ? k.split(">").map(r => NOMBRE[r]).join(" → ") : NOMBRE[k];
+  $("destinos").innerHTML = lista.map(([k, n]) => fila(nom(k), n / mx * 100, pct(n / tot * 100) + "%")).join("");
+  if (st.region === "00") {
+    $("dest-tit").textContent = "¿Desde dónde y hacia dónde se fueron?";
+    $("dest-sub").textContent = `Los 6 traslados entre regiones más frecuentes. Porcentaje de las ${fmt(tot)} personas mayores que cambiaron de región entre 2019 y 2024.`;
+  } else {
+    $("dest-tit").textContent = "¿A dónde se fueron?";
+    $("dest-sub").textContent = `Región donde viven hoy las ${fmt(tot)} personas mayores que vivían en ${NOMBRE[st.region]} en 2019 y se fueron a otra región (6 principales).`;
+  }
+}
+
+// Clasifica a quienes cambiaron de región según su región de nacimiento
+const RETORNO = [["volvio","Volvieron a su región de nacimiento"],["dejo","Dejaron su región de nacimiento"],["otra","Entre regiones distintas a la de nacimiento"],["ext","Nacidas en otro país o sin información"]];
+function clasificar(condicion) {
+  const r = { volvio: 0, dejo: 0, otra: 0, ext: 0, total: 0 };
+  for (const [nac, r19, res, s, n] of RET) {
+    if (!okSexo(s) || !condicion(r19, res)) continue;
+    const k = nac === res ? "volvio" : nac === r19 ? "dejo" : Number(nac) >= 1 && Number(nac) <= 16 ? "otra" : "ext";
+    r[k] += n; r.total += n;
+  }
+  return r;
+}
+function barrasRetorno() {
+  const cod = st.region;
+  const r = cod === "00" ? clasificar(() => true) : clasificar((r19, res) => res === cod);
+  $("retorno").innerHTML = RETORNO.map(([k, nom]) => {
+    const p = r.total ? r[k] / r.total * 100 : 0;
+    return fila(nom, p, pct(p) + "%", "", k === "volvio" ? "var(--orange)" : "var(--blue)");
+  }).join("");
+  if (cod === "00") {
+    $("ret-sub").textContent = `Las ${fmt(r.total)} personas mayores que cambiaron de región entre 2019 y 2024, según su región de nacimiento.`;
+    $("ret-nota").textContent = "«Volvieron»: hoy viven en la región donde nacieron. «Dejaron»: en 2019 vivían en la región donde nacieron y se fueron.";
+  } else {
+    const s = clasificar((r19, res) => r19 === cod);
+    $("ret-sub").textContent = `Las ${fmt(r.total)} personas mayores que llegaron a ${NOMBRE[cod]} desde otra región entre 2019 y 2024, según su región de nacimiento.`;
+    $("ret-nota").textContent = s.total ? `De las ${fmt(s.total)} personas mayores que se fueron de ${NOMBRE[cod]}, ${pct(s.volvio / s.total * 100)}% volvió a su región de nacimiento y ${pct(s.dejo / s.total * 100)}% había nacido en ${NOMBRE[cod]}.` : "";
+  }
+}
+
+// ¿Dónde viven hoy? Región: dónde viven las personas mayores nacidas en ella.
+// Todo Chile: porcentaje de las nacidas en cada región que hoy vive fuera de ella.
+function barrasViven() {
+  if (st.region === "00") {
+    const datos = REGIONES.map(([r]) => {
+      let tot = 0, fuera = 0;
+      for (const [nac, res, s, n] of NAC) if (okSexo(s) && nac === r) { tot += n; if (res !== r) fuera += n; }
+      return [r, fuera / tot * 100];
+    });
+    const mx = Math.max(...datos.map(d => d[1]));
+    $("viven").innerHTML = datos.map(([r, p]) => fila(NOMBRE[r], p / mx * 100, pct(p) + "%")).join("");
+    $("viven-tit").textContent = "¿Cuántas viven fuera de su región de nacimiento?";
+    $("viven-sub").textContent = "Porcentaje de las personas mayores nacidas en cada región que hoy vive en otra región.";
+    return;
+  }
+  const cuenta = {}; let tot = 0;
+  for (const [nac, res, s, n] of NAC) if (okSexo(s) && nac === st.region) { cuenta[res] = (cuenta[res] || 0) + n; tot += n; }
+  const misma = cuenta[st.region] || 0; delete cuenta[st.region];
+  const lista = [[st.region, misma], ...top(cuenta, 5)];
+  $("viven").innerHTML = lista.map(([r, n], i) => fila(i === 0 ? `${NOMBRE[r]} (misma región)` : NOMBRE[r], n / tot * 100, pct(n / tot * 100) + "%", "", i === 0 ? "var(--blue)" : "var(--orange)")).join("");
+  $("viven-tit").textContent = `¿Dónde viven hoy las nacidas en ${NOMBRE[st.region]}?`;
+  $("viven-sub").textContent = `Región donde viven hoy las ${fmt(tot)} personas de 60 años o más que nacieron en ${NOMBRE[st.region]} (región de nacimiento y 5 principales destinos).`;
+}
+
+// ---------------------------------------------------------------------------
+// 6. ACTUALIZAR TODO CUANDO CAMBIA ALGO
 // ---------------------------------------------------------------------------
 function todo(recalcular) {
   if (!ORI.length) return;
   if (recalcular) calcularCortes();
   tarjetas(); actualizarMapa(); barrasNacimiento(); barrasVienen(); barrasSaldo();
+  barrasDestinos(); barrasRetorno(); barrasViven();
 }
 function cambiarRegion(cod) {
   st.region = cod; $("f-region").value = cod;
@@ -447,15 +559,16 @@ $("f-sexo").addEventListener("change", e => { st.sexo = e.target.value; todo(tru
 $("f-ind").addEventListener("change", e => { st.ind = e.target.value; todo(true); });
 
 // ---------------------------------------------------------------------------
-// 6. CARGAR LOS ARCHIVOS
+// 7. CARGAR LOS ARCHIVOS
 // ---------------------------------------------------------------------------
 Promise.all([
   fetch("datos/regiones.geojson").then(r => r.json()),
   fetch("datos/origen_region_2024.csv").then(r => r.text()),
   fetch("datos/flujos_nacimiento_2024.csv").then(r => r.text()),
-  fetch("datos/flujos_2019_2024.csv").then(r => r.text())
-]).then(([geo, ori, nac, f19]) => {
-  ORI = leerCSV(ori, 1); NAC = leerCSV(nac, 2); F19 = leerCSV(f19, 2);
+  fetch("datos/flujos_2019_2024.csv").then(r => r.text()),
+  fetch("datos/retorno_2019_2024.csv").then(r => r.text())
+]).then(([geo, ori, nac, f19, ret]) => {
+  ORI = leerCSV(ori, 1); NAC = leerCSV(nac, 2); F19 = leerCSV(f19, 2); RET = leerCSV(ret, 3);
   calcularCortes();
   capa = L.geoJSON(geo, {
     style: estilo,

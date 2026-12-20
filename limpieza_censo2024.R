@@ -5,7 +5,7 @@
 #   1. Abre la base de personas de 60 años o mas del Censo 2024, creada con
 #      crear_base_mayores60.R (correr ese script primero, una sola vez).
 #   2. Calcula su region de nacimiento y su region de residencia en abril de 2019.
-#   3. Exporta tres tablas en formato CSV para la pagina web.
+#   3. Exporta cuatro tablas en formato CSV para la pagina web.
 
 library(arrow)    # lee archivos .parquet
 library(dplyr)
@@ -95,7 +95,17 @@ flujos_2019 <- mayores %>%
   count(region_2019, region, sexo) %>%
   collect()
 
+# d) Personas que cambiaron de region entre 2019 y 2024, segun su region de
+#    nacimiento, la region donde vivian en 2019 y la region donde viven hoy.
+#    Sirve para ver si volvieron a su region de nacimiento (migracion de
+#    retorno). Control: suma 129.629 personas.
+retorno <- mayores %>%
+  filter(region_2019 %in% 1:16, region_2019 != region) %>%
+  count(region_nac, region_2019, region, sexo) %>%
+  collect()
+
 sum(origen_region$n)
+sum(retorno$n)
 
 
 # 7. CODIGOS DE REGION CON DOS DIGITOS --------------------------------------
@@ -112,6 +122,13 @@ flujos_2019 <- flujos_2019 %>%
   mutate(region_2019 = sprintf("%02d", region_2019),
          region = sprintf("%02d", region))
 
+# En region_nac quedan tambien los codigos 99, -66 y -99 (otro pais o sin
+# region conocida); sprintf los deja como "99", "-66" y "-99".
+retorno <- retorno %>%
+  mutate(region_nac = sprintf("%02d", region_nac),
+         region_2019 = sprintf("%02d", region_2019),
+         region = sprintf("%02d", region))
+
 
 # 8. EXPORTAR ---------------------------------------------------------------
 write.csv(origen_region, "datos/origen_region_2024.csv",
@@ -119,4 +136,6 @@ write.csv(origen_region, "datos/origen_region_2024.csv",
 write.csv(flujos_nacimiento, "datos/flujos_nacimiento_2024.csv",
           row.names = FALSE, fileEncoding = "UTF-8")
 write.csv(flujos_2019, "datos/flujos_2019_2024.csv",
+          row.names = FALSE, fileEncoding = "UTF-8")
+write.csv(retorno, "datos/retorno_2019_2024.csv",
           row.names = FALSE, fileEncoding = "UTF-8")
