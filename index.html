@@ -376,7 +376,7 @@ P.nac = () => {
   const val = Object.fromEntries(REGIONES.filter(([r]) => r !== c).map(([r]) => [r, (o[r] || 0) / t.total * 100]));
   return {
     mapaTit: `¿Dónde nacieron las personas mayores que viven en ${EN(c)}?`,
-    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo. Las demás regiones están pintadas según cuántas personas mayores de ${EN(c)} <b>nacieron en ellas</b>. Más oscuro = más personas vienen de esa región.`,
+    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo y el mapa se acerca a ella (puedes arrastrarlo para ver las demás regiones). Las demás regiones están pintadas según cuántas personas mayores de ${EN(c)} <b>nacieron en ellas</b>. Más oscuro = más personas vienen de esa región.`,
     val, cortes: [0.5, 1, 2, 5, 10], colores: AZUL, unidad: "%",
     tip: r => r === c ? `<b>${NOMBRE[c]}</b> (región elegida)<br>${pct(t.misma / t.total * 100)}% de sus personas mayores nació aquí` : `<b>${NOMBRE[r]}</b><br>${fmt(o[r] || 0)} personas mayores que viven en ${EN(c)} nacieron aquí (${pct(val[r])}% del total)`,
     pregunta: "¿Dónde nacieron?",
@@ -410,7 +410,7 @@ P.viven = () => {
   const val = Object.fromEntries(REGIONES.filter(([r]) => r !== c).map(([r]) => [r, (d[r] || 0) / total * 100]));
   return {
     mapaTit: `¿Dónde viven hoy las personas mayores nacidas en ${EN(c)}?`,
-    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo. Las demás regiones están pintadas según cuántas personas mayores nacidas en ${EN(c)} <b>viven hoy en ellas</b>. Más oscuro = más personas se fueron a esa región.`,
+    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo y el mapa se acerca a ella (puedes arrastrarlo para ver las demás regiones). Las demás regiones están pintadas según cuántas personas mayores nacidas en ${EN(c)} <b>viven hoy en ellas</b>. Más oscuro = más personas se fueron a esa región.`,
     val, cortes: [0.5, 1, 2, 5, 10], colores: AZUL, unidad: "%",
     tip: r => r === c ? `<b>${NOMBRE[c]}</b> (región elegida)<br>${pct(quedan / total * 100)}% de las nacidas aquí sigue viviendo aquí` : `<b>${NOMBRE[r]}</b><br>${fmt(d[r] || 0)} personas mayores nacidas en ${EN(c)} viven hoy aquí (${pct(val[r])}% del total)`,
     pregunta: "¿Dónde viven hoy?",
@@ -449,7 +449,7 @@ P.mov = () => {
   const m = Math.max(...Object.values(val).map(Math.abs), 1), a = redondo(m / 3), b = Math.max(1, Math.min(redondo(m / 12), a - 1));
   return {
     mapaTit: `Intercambio de personas mayores entre ${EN(c)} y las demás regiones, 2019-2024`,
-    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo. <b>Azul</b>: regiones desde donde llegaron más personas mayores a ${EN(c)} de las que se fueron hacia ellas. <b>Naranjo</b>: regiones hacia donde se fueron más personas de las que llegaron desde ellas.`,
+    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo y el mapa se acerca a ella (puedes arrastrarlo para ver las demás regiones). <b>Azul</b>: regiones desde donde llegaron más personas mayores a ${EN(c)} de las que se fueron hacia ellas. <b>Naranjo</b>: regiones hacia donde se fueron más personas de las que llegaron desde ellas.`,
     val, cortes: [-a, -b, 0, b, a], colores: DIVERG, unidad: "personas",
     tip: r => r === c ? `<b>${NOMBRE[c]}</b> (región elegida)` : `<b>${NOMBRE[r]}</b><br>Llegaron desde aquí a ${EN(c)}: ${fmt(t.desde[r] || 0)}<br>Se fueron de ${EN(c)} hacia aquí: ${fmt(t.hacia[r] || 0)}`,
     pregunta: "¿Llegan o se van?",
@@ -494,7 +494,7 @@ P.ret = () => {
   const rank = mayores(lle.desde);
   return {
     mapaTit: `Personas mayores que volvieron a ${EN(c)}: ¿desde dónde volvieron?`,
-    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo. Las demás regiones están pintadas según cuántas de las personas mayores que <b>volvieron a ${EN(c)}</b>, su región de nacimiento, vivían en ellas en 2019.`,
+    como: `<b>${NOMBRE[c]}</b> aparece en gris con borde naranjo y el mapa se acerca a ella (puedes arrastrarlo para ver las demás regiones). Las demás regiones están pintadas según cuántas de las personas mayores que <b>volvieron a ${EN(c)}</b>, su región de nacimiento, vivían en ellas en 2019.`,
     val, cortes: [2, 5, 10, 20, 30], colores: AZUL, unidad: "%",
     tip: r => r === c ? `<b>${NOMBRE[c]}</b> (región elegida)` : `<b>${NOMBRE[r]}</b><br>${fmt(lle.desde[r] || 0)} personas mayores volvieron desde aquí a ${EN(c)} (${pct(val[r])}% de las que volvieron)`,
     pregunta: "¿Vuelven a su región de nacimiento?",
@@ -509,13 +509,21 @@ P.ret = () => {
 // ===========================================================================
 const mapa = L.map("mapa", {
   zoomControl: false, scrollWheelZoom: false, doubleClickZoom: false, touchZoom: false,
-  boxZoom: false, keyboard: false, dragging: false, zoomSnap: 0
+  boxZoom: false, keyboard: false, dragging: true, zoomSnap: 0
 }).setView([-38, -71], 4);
 mapa.attributionControl.setPrefix(false).addAttribution("Mapa: chilemapas / SUBDERE · Datos: INE, Censo 2024");
 const CHILE = [[-56, -76], [-17.5, -66]];
 let capa = null, V = null;
-function encuadrar() { mapa.invalidateSize(); mapa.fitBounds(CHILE, { padding: [12, 12] }); }
-new ResizeObserver(encuadrar).observe($("mapa"));
+// Al elegir una región, el mapa se acerca a ella (como en la página de proyecciones)
+const SIN_ANIMACION = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const CAPAS = {};   // capa del mapa de cada región, según su código
+function encuadrar(animar = false) {
+  mapa.invalidateSize();
+  const capaRegion = CAPAS[st.region];
+  if (st.region === "00" || !capaRegion) mapa.fitBounds(CHILE, { padding: [12, 12], animate: animar && !SIN_ANIMACION });
+  else mapa.fitBounds(capaRegion.getBounds(), { padding: [40, 40], maxZoom: 7, animate: animar && !SIN_ANIMACION });
+}
+new ResizeObserver(() => encuadrar(false)).observe($("mapa"));
 
 const colorDe = v => { for (let i = 0; i < V.cortes.length; i++) if (v < V.cortes[i]) return V.colores[i]; return V.colores[5]; };
 function estilo(f) {
@@ -566,7 +574,7 @@ function todo() {
   }
   leyenda(); resumen();
 }
-function elegirRegion(cod) { st.region = cod; $("f-region").value = cod; todo(); }
+function elegirRegion(cod) { st.region = cod; $("f-region").value = cod; todo(); encuadrar(true); }
 function elegirPregunta(p) {
   st.p = p;
   document.querySelectorAll(".preguntas button").forEach(b => b.setAttribute("aria-selected", b.dataset.p === p));
@@ -597,6 +605,7 @@ Promise.all([
     style: estilo,
     onEachFeature: (f, l) => {
       const cod = f.properties.codigo_region;
+      CAPAS[cod] = l;
       l.bindTooltip("", { sticky: true });
       // Clic en una región: la elige; clic en la región ya elegida: vuelve a todo Chile
       l.on("click", () => elegirRegion(st.region === cod ? "00" : cod));
